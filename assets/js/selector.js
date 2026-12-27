@@ -34,7 +34,8 @@ function init() {
       svgs: svgs.map((svg) => {
         const isMob = svg.classList.contains('scene-svg--mob');
         const tweens = isMob ? (baseCfg.tweens_mob || baseCfg.tweens) : (baseCfg.tweens_desk || baseCfg.tweens);
-        return createRenderer(svg, { ...baseCfg, tweens });
+        const morphs = isMob ? (baseCfg.morphs_mob || baseCfg.morphs) : (baseCfg.morphs_desk || baseCfg.morphs);
+        return createRenderer(svg, { ...baseCfg, tweens, morphs });
       }),
     });
   });

@@ -13,8 +13,14 @@ export function createRenderer(svg, cfg) {
   const layerCfg = new Map((cfg.layers || []).map((l) => [l.k, l]));
   // hijos animables por capa (revelación escalonada: cada trazo/voz entra un poco después del anterior)
   const layerKids = new Map();
+  const kidBase = new Map();
   for (const g of layers) {
-    layerKids.set(g, [...g.children].filter((c) => !c.hasAttribute('data-k')));
+    const kids = [...g.children].filter((c) => !c.hasAttribute('data-k'));
+    layerKids.set(g, kids);
+    for (const c of kids) {
+      const v = parseFloat(c.getAttribute('opacity'));
+      kidBase.set(c, Number.isFinite(v) ? v : 1);
+    }
   }
   const STG = 0.05;
   const els = new Map(); // k -> [elementos]
@@ -56,6 +62,19 @@ export function createRenderer(svg, cfg) {
     }
   }
   const movingEls = [...tweensByEl.keys()];
+  // metamorfosis de formas (GSAP MorphSVG): una pieza se convierte en otra, con el audio como reloj
+  const morphs = [];
+  if (typeof window !== 'undefined' && window.gsap && window.MorphSVGPlugin) {
+    for (const mo of (cfg.morphs || [])) {
+      for (const el of (els.get(mo.k) || [])) {
+        const tl = window.gsap.timeline({ paused: true });
+        const dur = mo.dur || 0.85;
+        tl.to(el, { duration: dur, ease: mo.ease || 'power3.inOut', morphSVG: { shape: mo.to, shapeIndex: 'auto' } }, 0);
+        if (mo.stroke) tl.to(el, { duration: dur, ease: 'none', stroke: mo.stroke }, 0);
+        morphs.push({ el, tl, at: mo.at || 0, dur, last: -1 });
+      }
+    }
+  }
 
   function apply(t) {
     // capas
@@ -72,7 +91,8 @@ export function createRenderer(svg, cfg) {
         const fade = Math.max(0.18, (c.fade || 0.36) * 0.82);
         for (let i = 0; i < kids.length; i++) {
           const kp = clamp((t - (c.at || 0) - 0.04 - i * STG) / fade);
-          kids[i].style.opacity = kp === 1 ? '' : kp.toFixed(3);
+          const base = kidBase.get(kids[i]) ?? 1;
+          kids[i].style.opacity = (kp === 1 && base === 1) ? '' : (kp * base).toFixed(3);
         }
       }
     }
@@ -103,6 +123,11 @@ export function createRenderer(svg, cfg) {
       if (tx || ty || sc !== 1 || rot) {
         el.style.transform = `translate(${tx.toFixed(2)}px, ${ty.toFixed(2)}px) rotate(${rot.toFixed(2)}deg) scale(${sc.toFixed(3)})`;
       }
+    }
+    // metamorfosis
+    for (const mo of morphs) {
+      const p = clamp((t - mo.at) / mo.dur);
+      if (p !== mo.last) { mo.tl.progress(p); mo.last = p; }
     }
     // móviles sobre trazados
     for (const mv of (cfg.movers || [])) {
