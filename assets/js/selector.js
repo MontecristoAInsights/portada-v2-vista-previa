@@ -11,6 +11,17 @@ function init() {
   const rail = root.querySelector('.rail');
   const statusEl = root.querySelector('.rail-status');
   const reduceMQ = window.matchMedia('(prefers-reduced-motion: reduce)');
+  const narrowMQ = window.matchMedia('(max-width: 860px)');
+  // En móvil, al pulsar PLAY la vista se ajusta sola: del riel (carrusel) a la respuesta gráfica, en una sola pantalla.
+  function fitStage() {
+    if (!narrowMQ.matches || reduceMQ.matches) return;
+    const sec = document.querySelector('.selector2');
+    if (!sec) return;
+    const head = document.querySelector('.site-header');
+    const hh = head ? head.getBoundingClientRect().height : 0;
+    const y = sec.getBoundingClientRect().top + window.scrollY - hh;
+    try { window.scrollTo({ top: Math.max(0, y), behavior: 'smooth' }); } catch { window.scrollTo(0, Math.max(0, y)); }
+  }
 
   // un renderer por escena (escritorio y móvil comparten línea de tiempo; sólo uno está visible)
   const renderers = new Map();
@@ -50,7 +61,7 @@ function init() {
   function paint(id, t) { const r = renderer(id); if (r) r.svgs.forEach((x) => x.apply(t)); }
 
   function paintIdle(id) {
-    // estado en reposo: composición inicial (capas con at<=0 visibles, resto oculto)
+    // estado en reposo: la respuesta gráfica parte de cero (sin capas visibles)
     paint(id, 0);
   }
   function paintFinal(id) { paint(id, (meta(id).dur || 0) + 0.1); }
@@ -167,6 +178,7 @@ function init() {
       if (my !== token) return; // cambió la selección mientras cargaba
       status = 'playing';
       setSlideState(sel, 'playing');
+      fitStage();
       if (reduceMQ.matches) paintFinal(sel);
       stopRaf(); raf = requestAnimationFrame(tick);
     } catch (err) {

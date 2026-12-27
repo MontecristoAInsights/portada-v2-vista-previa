@@ -11,6 +11,12 @@ const lerp = (a, b, p) => a + (b - a) * p;
 export function createRenderer(svg, cfg) {
   const layers = [...svg.querySelectorAll('[data-l]')];
   const layerCfg = new Map((cfg.layers || []).map((l) => [l.k, l]));
+  // hijos animables por capa (revelación escalonada: cada trazo/voz entra un poco después del anterior)
+  const layerKids = new Map();
+  for (const g of layers) {
+    layerKids.set(g, [...g.children].filter((c) => !c.hasAttribute('data-k')));
+  }
+  const STG = 0.05;
   const els = new Map(); // k -> [elementos]
   svg.querySelectorAll('[data-k]').forEach((el) => {
     const k = el.getAttribute('data-k');
@@ -55,12 +61,20 @@ export function createRenderer(svg, cfg) {
     // capas
     for (const g of layers) {
       const c = layerCfg.get(g.getAttribute('data-l')) || { at: 0, dy: 0, fade: 0.55 };
-      let p = c.at <= 0 ? 1 : clamp((t - c.at) / (c.fade || 0.55));
+      let p = clamp((t - (c.at || 0)) / (c.fade || 0.55));
       if (c.until != null) p *= 1 - clamp((t - c.until) / 0.45);
       g.style.opacity = p.toFixed(3);
       const dy = c.dy || 0;
       g.style.transform = dy ? `translateY(${((1 - p) * dy).toFixed(2)}px)` : '';
       g.style.visibility = p <= 0.001 ? 'hidden' : 'visible';
+      const kids = layerKids.get(g);
+      if (kids && kids.length > 1) {
+        const fade = Math.max(0.18, (c.fade || 0.36) * 0.82);
+        for (let i = 0; i < kids.length; i++) {
+          const kp = clamp((t - (c.at || 0) - 0.04 - i * STG) / fade);
+          kids[i].style.opacity = kp === 1 ? '' : kp.toFixed(3);
+        }
+      }
     }
     // elementos con tweens
     for (const el of movingEls) {
